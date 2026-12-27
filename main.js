@@ -6,6 +6,8 @@ import { APP_VERSION } from './config/version.js';
 // ========================================
 
 const TOTAL_STEPS = 5;
+// Recruitment opens ahead of the school year, so set the target cycle explicitly.
+const RECRUITMENT_SCHOOL_YEAR = '2027–28';
 const STORAGE_KEY = 'chf-recruitment-data';
 const SHARED_SCHOOL_KEY = 'chf-school-info';
 
@@ -156,6 +158,7 @@ function _migrateTeacher(t) {
 
 const report = {
   date: '',
+  schoolYear: '',
   schoolName: '',
   schoolContactFirstName: '',
   schoolContactLastName: '',
@@ -193,6 +196,7 @@ function _loadFromStorage() {
     if (!saved || !saved.schoolName) return false;
 
     report.date = saved.date || report.date;
+    report.schoolYear = saved.schoolYear || '';
     report.schoolName = saved.schoolName || '';
     report.schoolContactFirstName = saved.schoolContactFirstName || '';
     report.schoolContactLastName = saved.schoolContactLastName || '';
@@ -226,8 +230,10 @@ function _hasStoredData() {
 // ========================================
 
 function initLanding() {
+  const startBtn = document.getElementById('startNewBtn');
+  startBtn.textContent = `New ${RECRUITMENT_SCHOOL_YEAR} Report`;
   document.getElementById('continueBtn').addEventListener('click', _continueExisting);
-  document.getElementById('startNewBtn').addEventListener('click', _confirmStartNew);
+  startBtn.addEventListener('click', _confirmStartNew);
   document.getElementById('importPdfInput').addEventListener('change', _handleImport);
 
   if (_hasStoredData()) {
@@ -251,14 +257,17 @@ function _showLanding(hasData) {
     document.getElementById('landingSchoolName').textContent = saved.schoolName;
     const teacherCount = (saved.teachers || []).length;
     document.getElementById('landingInfo').textContent =
-      `${teacherCount} teacher${teacherCount !== 1 ? 's' : ''} in this report`;
-    document.getElementById('continueBtn').style.display = '';
-    document.getElementById('startNewBtn').textContent = 'Start New Report';
+      `${teacherCount} teacher${teacherCount !== 1 ? 's' : ''} in this report${saved.schoolYear ? '' : ' · School year not recorded'}`;
+    const resumeBtn = document.getElementById('continueBtn');
+    resumeBtn.textContent = saved.schoolYear ? `Resume ${saved.schoolYear} Report` : 'Resume Saved Report';
+    resumeBtn.style.display = '';
+    document.getElementById('startNewBtn').style.display =
+      saved.schoolYear === RECRUITMENT_SCHOOL_YEAR ? 'none' : '';
   } else {
     document.getElementById('landingSchoolName').textContent = 'Recruiting Report';
     document.getElementById('landingInfo').textContent = 'No saved report found.';
     document.getElementById('continueBtn').style.display = 'none';
-    document.getElementById('startNewBtn').textContent = 'Start New Report';
+    document.getElementById('startNewBtn').style.display = '';
   }
 
   document.getElementById('landingScreen').style.display = 'flex';
@@ -300,6 +309,7 @@ async function _handleImport(e) {
     }
 
     report.date = data.date || new Date().toISOString().split('T')[0];
+    report.schoolYear = data.schoolYear || '';
     report.schoolName = data.schoolName || '';
     report.schoolContactFirstName = data.schoolContactFirstName || '';
     report.schoolContactLastName = data.schoolContactLastName || '';
@@ -320,6 +330,7 @@ async function _handleImport(e) {
 }
 
 function _startFresh() {
+  report.schoolYear = RECRUITMENT_SCHOOL_YEAR;
   report.schoolName = '';
   report.schoolContactFirstName = '';
   report.schoolContactLastName = '';

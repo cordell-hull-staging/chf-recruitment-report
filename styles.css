@@ -1029,10 +1029,6 @@ textarea {
   align-items: center;
 }
 
-.landing-actions .btn-large {
-  width: 100%;
-}
-
 .landing-actions .btn-secondary {
   font-size: var(--font-size-sm);
 }

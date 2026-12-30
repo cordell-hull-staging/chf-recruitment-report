@@ -190,10 +190,8 @@ function _saveToStorage() {
 
 function _loadFromStorage() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return false;
-    const saved = JSON.parse(raw);
-    if (!saved || !saved.schoolName) return false;
+    const saved = _getSavedReport();
+    if (!saved) return false;
 
     report.date = saved.date || report.date;
     report.schoolYear = saved.schoolYear || '';
@@ -214,14 +212,12 @@ function _clearStorage() {
   try { localStorage.removeItem(STORAGE_KEY); } catch {}
 }
 
-function _hasStoredData() {
+function _getSavedReport() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return false;
-    const saved = JSON.parse(raw);
-    return !!(saved && saved.schoolName);
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    return saved?.schoolName ? saved : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -230,44 +226,26 @@ function _hasStoredData() {
 // ========================================
 
 function initLanding() {
+  const saved = _getSavedReport();
+  const hasCurrentReport = saved?.schoolYear === RECRUITMENT_SCHOOL_YEAR;
   const startBtn = document.getElementById('startNewBtn');
-  startBtn.textContent = `New ${RECRUITMENT_SCHOOL_YEAR} Report`;
-  document.getElementById('continueBtn').addEventListener('click', _continueExisting);
+  const resumeBtn = document.getElementById('continueBtn');
+  startBtn.textContent = `Start ${RECRUITMENT_SCHOOL_YEAR} Recruitment Report`;
+  resumeBtn.textContent = `Resume ${RECRUITMENT_SCHOOL_YEAR} Recruitment Report`;
+  startBtn.style.display = hasCurrentReport ? 'none' : '';
+  resumeBtn.style.display = hasCurrentReport ? '' : 'none';
   startBtn.addEventListener('click', _confirmStartNew);
+  resumeBtn.addEventListener('click', _continueExisting);
   document.getElementById('importPdfInput').addEventListener('change', _handleImport);
 
-  if (_hasStoredData()) {
-    _showLanding(true);
-  } else {
-    _showLanding(false);
-  }
-}
-
-function _showLanding(hasData) {
-  if (hasData) {
-    let saved;
-    try {
-      saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    } catch {
-      _showLanding(false);
-      return;
-    }
-    if (!saved || !saved.schoolName) { _showLanding(false); return; }
-
-    document.getElementById('landingSchoolName').textContent = saved.schoolName;
+  const schoolName = document.getElementById('landingSchoolName');
+  const info = document.getElementById('landingInfo');
+  schoolName.hidden = !hasCurrentReport;
+  info.hidden = !hasCurrentReport;
+  if (hasCurrentReport) {
+    schoolName.textContent = saved.schoolName;
     const teacherCount = (saved.teachers || []).length;
-    document.getElementById('landingInfo').textContent =
-      `${teacherCount} teacher${teacherCount !== 1 ? 's' : ''} in this report${saved.schoolYear ? '' : ' · School year not recorded'}`;
-    const resumeBtn = document.getElementById('continueBtn');
-    resumeBtn.textContent = saved.schoolYear ? `Resume ${saved.schoolYear} Report` : 'Resume Saved Report';
-    resumeBtn.style.display = '';
-    document.getElementById('startNewBtn').style.display =
-      saved.schoolYear === RECRUITMENT_SCHOOL_YEAR ? 'none' : '';
-  } else {
-    document.getElementById('landingSchoolName').textContent = 'Recruiting Report';
-    document.getElementById('landingInfo').textContent = 'No saved report found.';
-    document.getElementById('continueBtn').style.display = 'none';
-    document.getElementById('startNewBtn').style.display = '';
+    info.textContent = `${teacherCount} teacher${teacherCount !== 1 ? 's' : ''} in this report`;
   }
 
   document.getElementById('landingScreen').style.display = 'flex';
@@ -283,8 +261,8 @@ function _continueExisting() {
 }
 
 function _confirmStartNew() {
-  if (_hasStoredData()) {
-    if (!confirm('This will delete all saved data for the current report. Are you sure?')) return;
+  if (_getSavedReport()) {
+    if (!confirm('Starting a new recruitment report will replace the report saved in this browser. Continue?')) return;
     _clearStorage();
   }
   _startFresh();
@@ -304,7 +282,7 @@ async function _handleImport(e) {
       return;
     }
 
-    if (_hasStoredData()) {
+    if (_getSavedReport()) {
       if (!confirm('Importing will replace all current data. Continue?')) return;
     }
 

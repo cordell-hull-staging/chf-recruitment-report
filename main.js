@@ -7,7 +7,9 @@ import { APP_VERSION } from './config/version.js';
 
 const TOTAL_STEPS = 5;
 // Recruitment opens ahead of the school year, so set the target cycle explicitly.
-const RECRUITMENT_SCHOOL_YEAR = '2027–28';
+const RECRUITMENT_START_YEAR = 2027;
+const RECRUITMENT_SCHOOL_YEAR = _formatSchoolYear(RECRUITMENT_START_YEAR);
+const PREVIOUS_SCHOOL_YEAR = _formatSchoolYear(RECRUITMENT_START_YEAR - 1);
 const STORAGE_KEY = 'chf-recruitment-data';
 const SHARED_SCHOOL_KEY = 'chf-school-info';
 
@@ -176,9 +178,18 @@ let wasAddingNew = false; // tracks whether current form session started as "Add
 // Persistent Storage
 // ========================================
 
+function _formatSchoolYear(startYear) {
+  return `${startYear}–${String(startYear + 1).slice(-2)}`;
+}
+
+function _reportStorageKey(schoolYear) {
+  return `${STORAGE_KEY}:${schoolYear || 'unlabeled'}`;
+}
+
 function _saveToStorage() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(report));
+    localStorage.setItem(_reportStorageKey(report.schoolYear), JSON.stringify(report));
+    if (!report.schoolName) return;
     localStorage.setItem(SHARED_SCHOOL_KEY, JSON.stringify({
       schoolName: report.schoolName,
       contactFirstName: report.schoolContactFirstName,
@@ -188,37 +199,39 @@ function _saveToStorage() {
   } catch {}
 }
 
-function _loadFromStorage() {
-  try {
-    const saved = _getSavedReport();
-    if (!saved) return false;
-
-    report.date = saved.date || report.date;
-    report.schoolYear = saved.schoolYear || '';
-    report.schoolName = saved.schoolName || '';
-    report.schoolContactFirstName = saved.schoolContactFirstName || '';
-    report.schoolContactLastName = saved.schoolContactLastName || '';
-    report.schoolContactEmail = saved.schoolContactEmail || '';
-    report.teachers = (saved.teachers || []).map(_migrateTeacher);
-    report.certification = saved.certification || { link: '', costToTeacher: '' };
-    report.signature = saved.signature || { imageDataUrl: null, signerName: '', signerTitle: '' };
-    return true;
-  } catch {
-    return false;
-  }
+function _normalizeSavedReport(saved) {
+  return {
+    date: saved.date || report.date,
+    schoolYear: saved.schoolYear || '',
+    schoolName: saved.schoolName,
+    schoolContactFirstName: saved.schoolContactFirstName || '',
+    schoolContactLastName: saved.schoolContactLastName || '',
+    schoolContactEmail: saved.schoolContactEmail || '',
+    teachers: (saved.teachers || []).map(_migrateTeacher),
+    certification: saved.certification || { required: false, link: '', costToTeacher: '' },
+    signature: saved.signature || { imageDataUrl: null, signerName: '', signerTitle: '' }
+  };
 }
 
-function _clearStorage() {
-  try { localStorage.removeItem(STORAGE_KEY); } catch {}
-}
-
-function _getSavedReport() {
+function _readSavedReport(key) {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    return saved?.schoolName ? saved : null;
+    const saved = JSON.parse(localStorage.getItem(key));
+    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : null;
   } catch {
     return null;
   }
+}
+
+function _getSavedReport(schoolYear) {
+  const saved = _readSavedReport(_reportStorageKey(schoolYear));
+  if (saved) return saved.schoolName ? saved : null;
+
+  const legacy = _readSavedReport(STORAGE_KEY);
+  return legacy?.schoolName && (legacy.schoolYear || '') === schoolYear ? legacy : null;
+}
+
+function _getPreviousReport() {
+  return _getSavedReport(PREVIOUS_SCHOOL_YEAR) || _getSavedReport('');
 }
 
 // ========================================
@@ -226,23 +239,29 @@ function _getSavedReport() {
 // ========================================
 
 function initLanding() {
-  const saved = _getSavedReport();
-  const hasCurrentReport = saved?.schoolYear === RECRUITMENT_SCHOOL_YEAR;
+  const saved = _getSavedReport(RECRUITMENT_SCHOOL_YEAR);
+  const previous = _getPreviousReport();
   const startBtn = document.getElementById('startNewBtn');
   const resumeBtn = document.getElementById('continueBtn');
+  const previousLink = document.getElementById('previousReportLink');
   startBtn.textContent = `Start ${RECRUITMENT_SCHOOL_YEAR} Recruitment Report`;
   resumeBtn.textContent = `Resume ${RECRUITMENT_SCHOOL_YEAR} Recruitment Report`;
-  startBtn.style.display = hasCurrentReport ? 'none' : '';
-  resumeBtn.style.display = hasCurrentReport ? '' : 'none';
-  startBtn.addEventListener('click', _confirmStartNew);
+  startBtn.style.display = saved ? 'none' : '';
+  resumeBtn.style.display = saved ? '' : 'none';
+  previousLink.hidden = !previous;
+  if (previous && !previous.schoolYear) {
+    previousLink.textContent = 'Access older saved report';
+  }
+  startBtn.addEventListener('click', _continueExisting);
   resumeBtn.addEventListener('click', _continueExisting);
+  previousLink.addEventListener('click', _openPreviousReport);
   document.getElementById('importPdfInput').addEventListener('change', _handleImport);
 
   const schoolName = document.getElementById('landingSchoolName');
   const info = document.getElementById('landingInfo');
-  schoolName.hidden = !hasCurrentReport;
-  info.hidden = !hasCurrentReport;
-  if (hasCurrentReport) {
+  schoolName.hidden = !saved;
+  info.hidden = !saved;
+  if (saved) {
     schoolName.textContent = saved.schoolName;
     const teacherCount = (saved.teachers || []).length;
     info.textContent = `${teacherCount} teacher${teacherCount !== 1 ? 's' : ''} in this report`;
@@ -255,17 +274,27 @@ function initLanding() {
 }
 
 function _continueExisting() {
-  _loadFromStorage();
+  const saved = _getSavedReport(RECRUITMENT_SCHOOL_YEAR);
+  if (!saved) {
+    _startFresh();
+    return;
+  }
+  Object.assign(report, _normalizeSavedReport(saved));
   _restoreAllFields();
   _showWizard();
 }
 
-function _confirmStartNew() {
-  if (_getSavedReport()) {
-    if (!confirm('Starting a new recruitment report will replace the report saved in this browser. Continue?')) return;
-    _clearStorage();
-  }
-  _startFresh();
+function _openPreviousReport(event) {
+  event.preventDefault();
+  const saved = _getPreviousReport();
+  if (!saved) return;
+
+  const title = document.getElementById('previousReportTitle');
+  title.textContent = saved.schoolYear
+    ? `${saved.schoolYear} Recruitment Report`
+    : 'Previous saved recruitment report';
+  _renderReportDetails(document.getElementById('previousReportDetails'), _normalizeSavedReport(saved));
+  document.getElementById('previousReport').showModal();
 }
 
 async function _handleImport(e) {
@@ -282,7 +311,7 @@ async function _handleImport(e) {
       return;
     }
 
-    if (_getSavedReport()) {
+    if (_getSavedReport(data.schoolYear || '')) {
       if (!confirm('Importing will replace all current data. Continue?')) return;
     }
 
@@ -317,17 +346,6 @@ function _startFresh() {
   report.certification = { link: '', costToTeacher: '' };
   report.signature = { imageDataUrl: null, signerName: '', signerTitle: '' };
   report.date = new Date().toISOString().split('T')[0];
-
-  // Pre-fill school info from shared storage if available
-  try {
-    const shared = JSON.parse(localStorage.getItem(SHARED_SCHOOL_KEY));
-    if (shared && shared.schoolName) {
-      report.schoolName = shared.schoolName;
-      report.schoolContactFirstName = shared.contactFirstName || '';
-      report.schoolContactLastName = shared.contactLastName || '';
-      report.schoolContactEmail = shared.contactEmail || '';
-    }
-  } catch {}
 
   _restoreAllFields();
   _showWizard();
@@ -1335,8 +1353,10 @@ function renderReview() {
   report.signature.signerName = document.getElementById('signerName').value.trim();
   report.signature.signerTitle = document.getElementById('signerTitle').value.trim();
 
-  const container = document.getElementById('reviewContainer');
+  _renderReportDetails(document.getElementById('reviewContainer'), report);
+}
 
+function _renderReportDetails(container, report) {
   const tableRows = report.teachers.map(t => `
     <tr>
       <td>${escapeHtml(t.firstName)} ${escapeHtml(t.lastName)}</td>
@@ -1409,7 +1429,7 @@ function renderReview() {
     </div>
     <div class="review-section">
       <h3>Signature</h3>
-      ${report.signature.imageDataUrl ? `<img src="${report.signature.imageDataUrl}" alt="Signature" style="max-width: 300px; border: 1px solid var(--color-border); border-radius: 4px; margin-bottom: 8px;">` : '<p>No signature</p>'}
+      ${report.signature.imageDataUrl ? `<img src="${escapeHtml(report.signature.imageDataUrl)}" alt="Signature" style="max-width: 300px; border: 1px solid var(--color-border); border-radius: 4px; margin-bottom: 8px;">` : '<p>No signature</p>'}
       <div class="review-field"><span class="review-label">Name</span><span class="review-value">${escapeHtml(report.signature.signerName)}</span></div>
       <div class="review-field"><span class="review-label">Title</span><span class="review-value">${escapeHtml(report.signature.signerTitle)}</span></div>
     </div>

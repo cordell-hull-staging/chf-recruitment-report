@@ -1033,6 +1033,32 @@ textarea {
   font-size: var(--font-size-sm);
 }
 
+#previousReportLink {
+  color: var(--color-primary);
+  font-size: var(--font-size-sm);
+}
+
+.previous-report {
+  width: min(760px, calc(100% - 2rem));
+  max-height: 85vh;
+  padding: var(--spacing-lg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.previous-report::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+
+.previous-report-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+  margin-bottom: var(--spacing-md);
+}
+
 .landing-divider {
   width: 100%;
   display: flex;

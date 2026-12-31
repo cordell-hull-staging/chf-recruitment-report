@@ -345,6 +345,17 @@ function _startFresh() {
   report.signature = { imageDataUrl: null, signerName: '', signerTitle: '' };
   report.date = new Date().toISOString().split('T')[0];
 
+  // Pre-fill school info from shared storage if available
+  try {
+    const shared = JSON.parse(localStorage.getItem(SHARED_SCHOOL_KEY));
+    if (shared && shared.schoolName) {
+      report.schoolName = shared.schoolName;
+      report.schoolContactFirstName = shared.contactFirstName || '';
+      report.schoolContactLastName = shared.contactLastName || '';
+      report.schoolContactEmail = shared.contactEmail || '';
+    }
+  } catch {}
+
   _restoreAllFields();
   _showWizard();
 }

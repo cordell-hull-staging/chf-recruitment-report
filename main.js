@@ -10,6 +10,7 @@ const TOTAL_STEPS = 5;
 const RECRUITMENT_START_YEAR = 2027;
 const RECRUITMENT_SCHOOL_YEAR = _formatSchoolYear(RECRUITMENT_START_YEAR);
 const PREVIOUS_SCHOOL_YEAR = _formatSchoolYear(RECRUITMENT_START_YEAR - 1);
+const LEGACY_SCHOOL_YEAR = '2026–27';
 const STORAGE_KEY = 'chf-recruitment-data';
 const SHARED_SCHOOL_KEY = 'chf-school-info';
 
@@ -202,7 +203,7 @@ function _saveToStorage() {
 function _normalizeSavedReport(saved) {
   return {
     date: saved.date || report.date,
-    schoolYear: saved.schoolYear || '',
+    schoolYear: saved.schoolYear,
     schoolName: saved.schoolName,
     schoolContactFirstName: saved.schoolContactFirstName || '',
     schoolContactLastName: saved.schoolContactLastName || '',
@@ -227,11 +228,12 @@ function _getSavedReport(schoolYear) {
   if (saved) return saved.schoolName ? saved : null;
 
   const legacy = _readSavedReport(STORAGE_KEY);
-  return legacy?.schoolName && (legacy.schoolYear || '') === schoolYear ? legacy : null;
-}
+  if (legacy?.schoolName && legacy.schoolYear === schoolYear) return legacy;
+  if (schoolYear !== LEGACY_SCHOOL_YEAR) return null;
 
-function _getPreviousReport() {
-  return _getSavedReport(PREVIOUS_SCHOOL_YEAR) || _getSavedReport('');
+  // Prefer edits already saved in the unlabeled slot over the original draft.
+  const unlabeled = _readSavedReport(_reportStorageKey('')) || legacy;
+  return unlabeled?.schoolName && !unlabeled.schoolYear ? { ...unlabeled, schoolYear } : null;
 }
 
 // ========================================
@@ -240,7 +242,7 @@ function _getPreviousReport() {
 
 function initLanding() {
   const saved = _getSavedReport(RECRUITMENT_SCHOOL_YEAR);
-  const previous = _getPreviousReport();
+  const previous = _getSavedReport(PREVIOUS_SCHOOL_YEAR);
   const startBtn = document.getElementById('startNewBtn');
   const resumeBtn = document.getElementById('continueBtn');
   const previousLink = document.getElementById('previousReportLink');
@@ -249,9 +251,6 @@ function initLanding() {
   startBtn.style.display = saved ? 'none' : '';
   resumeBtn.style.display = saved ? '' : 'none';
   previousLink.hidden = !previous;
-  if (previous && !previous.schoolYear) {
-    previousLink.textContent = 'Access older saved report';
-  }
   startBtn.addEventListener('click', _continueExisting);
   resumeBtn.addEventListener('click', _continueExisting);
   previousLink.addEventListener('click', _openPreviousReport);
@@ -284,7 +283,7 @@ function _continueExisting() {
 
 function _openPreviousReport(event) {
   event.preventDefault();
-  const saved = _getPreviousReport();
+  const saved = _getSavedReport(PREVIOUS_SCHOOL_YEAR);
   if (!saved) return;
   _openSavedReport(saved);
 }
@@ -309,12 +308,13 @@ async function _handleImport(e) {
       return;
     }
 
-    if (_getSavedReport(data.schoolYear || '')) {
+    const schoolYear = data.schoolYear || LEGACY_SCHOOL_YEAR;
+    if (_getSavedReport(schoolYear)) {
       if (!confirm('Importing will replace all current data. Continue?')) return;
     }
 
     report.date = data.date || new Date().toISOString().split('T')[0];
-    report.schoolYear = data.schoolYear || '';
+    report.schoolYear = schoolYear;
     report.schoolName = data.schoolName || '';
     report.schoolContactFirstName = data.schoolContactFirstName || '';
     report.schoolContactLastName = data.schoolContactLastName || '';

@@ -189,7 +189,7 @@ function _reportStorageKey(schoolYear) {
 function _saveToStorage() {
   try {
     localStorage.setItem(_reportStorageKey(report.schoolYear), JSON.stringify(report));
-    if (!report.schoolName) return;
+    if (!report.schoolName || report.schoolYear !== RECRUITMENT_SCHOOL_YEAR) return;
     localStorage.setItem(SHARED_SCHOOL_KEY, JSON.stringify({
       schoolName: report.schoolName,
       contactFirstName: report.schoolContactFirstName,
@@ -279,22 +279,20 @@ function _continueExisting() {
     _startFresh();
     return;
   }
-  Object.assign(report, _normalizeSavedReport(saved));
-  _restoreAllFields();
-  _showWizard();
+  _openSavedReport(saved);
 }
 
 function _openPreviousReport(event) {
   event.preventDefault();
   const saved = _getPreviousReport();
   if (!saved) return;
+  _openSavedReport(saved);
+}
 
-  const title = document.getElementById('previousReportTitle');
-  title.textContent = saved.schoolYear
-    ? `${saved.schoolYear} Recruitment Report`
-    : 'Previous saved recruitment report';
-  _renderReportDetails(document.getElementById('previousReportDetails'), _normalizeSavedReport(saved));
-  document.getElementById('previousReport').showModal();
+function _openSavedReport(saved) {
+  Object.assign(report, _normalizeSavedReport(saved));
+  _restoreAllFields();
+  _showWizard();
 }
 
 async function _handleImport(e) {
@@ -415,7 +413,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function updateHeaderDisplay() {
   document.getElementById('schoolNameHeader').textContent = report.schoolName || '';
-  document.getElementById('dateDisplay').textContent = report.date || '';
+  const schoolYear = report.schoolYear ? `School Year ${report.schoolYear}` : 'School year not recorded';
+  document.getElementById('dateDisplay').textContent = [schoolYear, report.date].filter(Boolean).join(' · ');
 }
 
 function initSchoolNameListener() {
@@ -1353,10 +1352,8 @@ function renderReview() {
   report.signature.signerName = document.getElementById('signerName').value.trim();
   report.signature.signerTitle = document.getElementById('signerTitle').value.trim();
 
-  _renderReportDetails(document.getElementById('reviewContainer'), report);
-}
+  const container = document.getElementById('reviewContainer');
 
-function _renderReportDetails(container, report) {
   const tableRows = report.teachers.map(t => `
     <tr>
       <td>${escapeHtml(t.firstName)} ${escapeHtml(t.lastName)}</td>

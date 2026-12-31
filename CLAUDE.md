@@ -30,7 +30,7 @@ Version is defined in `config/version.js` as the single source of truth. It is d
 
 ## Data Persistence
 
-Reports are saved to `localStorage` by school year on step transitions, teacher saves, and every 30 seconds via auto-save. The landing screen resumes the open school year's draft or starts a blank report. If the previous year's report is saved in this browser, a link opens it for reference in a read-only dialog. Reports from the original `chf-recruitment-data` key remain readable, including reports with no recorded year. Signature canvas data is stored as a data URL.
+Reports are saved to `localStorage` by school year on step transitions, teacher saves, and every 30 seconds via auto-save. The landing screen resumes the open school year's draft or starts a blank report. If the previous year's report is saved in this browser, a link opens it in the standard form and saves edits under its own school year. Reports from the original `chf-recruitment-data` key remain readable, including reports with no recorded year. Signature canvas data is stored as a data URL.
 
 The landing screen also has an "Import from PDF" control, currently **hidden** via inline `display: none` on the label and its divider in `index.html`. The file input, its change handler and `importReportFromPDF()` are all intact — unhide those two elements to bring it back.
 
